@@ -1,0 +1,53 @@
+name: Build & Publish Branch APKs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apks:
+    name: Build APK (${{ matrix.branch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        branch:
+          - app-windows-browser
+          - wip-walls-fist-grab
+
+    steps:
+      - name: Checkout Branch (${{ matrix.branch }})
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ matrix.branch }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-${{ matrix.branch }}-
+            Library-Android-
+
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          targetPlatform: Android
+          unityVersion: 6000.6.8f1
+          androidAppBundle: false
+          buildName: CardboardXR-${{ matrix.branch }}
+          customParameters: -executeMethod ProjectSetup.Apply
+
+      - name: Publish APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ matrix.branch }}
+          name: CardboardXR (${{ matrix.branch }})
+          body: Automated Android APK build for branch `${{ matrix.branch }}`.
+          files: build/Android/*.apk
